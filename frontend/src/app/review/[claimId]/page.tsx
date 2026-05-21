@@ -1,165 +1,205 @@
-import { notFound } from 'next/navigation';
-import type { Claim, AuditEntry } from '@/types/api';
-import { FraudScoreBadge } from '@/components/fraud-score-badge';
-import { ReasoningChain } from '@/components/reasoning-chain';
-import { DocumentViewer } from '@/components/document-viewer';
-import { ApprovalPanel } from '@/components/approval-panel';
+import { notFound } from "next/navigation"
+import type { Claim, AuditEntry } from "@/types/api"
+import { FraudScoreBadge } from "@/components/fraud-score-badge"
+import { ReasoningChain } from "@/components/reasoning-chain"
+import { DocumentViewer } from "@/components/document-viewer"
+import { ApprovalPanel } from "@/components/approval-panel"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Separator } from "@/components/ui/separator"
+import Link from "next/link"
 
-interface ClaimDetailPageProps {
-  params: { claimId: string };
+interface PageProps {
+  params: { claimId: string }
 }
 
-interface ClaimDetailData {
-  claim: Claim;
-  presignedUrl: string | null;
-}
-
-async function fetchClaimDetail(claimId: string): Promise<ClaimDetailData> {
-  const base = process.env.INTERNAL_API_URL ?? 'http://localhost:8000';
-
+async function fetchClaimDetail(claimId: string): Promise<{ claim: Claim; presignedUrl: string | null }> {
+  const base = process.env.INTERNAL_API_URL ?? "http://localhost:8000"
   const [claimRes, docsRes] = await Promise.all([
-    fetch(`${base}/api/v1/review/${claimId}`, { cache: 'no-store' }),
-    fetch(`${base}/api/v1/documents/claim/${claimId}/primary-url`, {
-      cache: 'no-store',
-    }),
-  ]);
-
-  if (claimRes.status === 404) notFound();
-  if (!claimRes.ok) throw new Error(`Failed to fetch claim: ${claimRes.status}`);
-
-  const claim = (await claimRes.json()) as Claim;
-  const presignedUrl = docsRes.ok
-    ? ((await docsRes.json()) as { url: string }).url
-    : null;
-
-  return { claim, presignedUrl };
+    fetch(`${base}/api/v1/review/${claimId}`, { cache: "no-store" }),
+    fetch(`${base}/api/v1/documents/claim/${claimId}/primary-url`, { cache: "no-store" }),
+  ])
+  if (claimRes.status === 404) notFound()
+  if (!claimRes.ok) throw new Error(`Failed to fetch claim: ${claimRes.status}`)
+  const claim = (await claimRes.json()) as Claim
+  const presignedUrl = docsRes.ok ? ((await docsRes.json()) as { url: string }).url : null
+  return { claim, presignedUrl }
 }
 
 async function fetchAuditTrail(claimId: string): Promise<AuditEntry[]> {
-  const base = process.env.INTERNAL_API_URL ?? 'http://localhost:8000';
-  const res = await fetch(`${base}/api/v1/audit/${claimId}`, {
-    cache: 'no-store',
-  });
-  if (!res.ok) return [];
-  return res.json() as Promise<AuditEntry[]>;
+  const base = process.env.INTERNAL_API_URL ?? "http://localhost:8000"
+  const res = await fetch(`${base}/api/v1/audit/${claimId}`, { cache: "no-store" })
+  if (!res.ok) return []
+  return res.json() as Promise<AuditEntry[]>
 }
 
-/**
- * Server Component — fetches claim + audit trail server-side.
- * Renders a 60/40 split layout for adjudicator review.
- */
-export default async function ClaimDetailPage({
-  params,
-}: ClaimDetailPageProps) {
+const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "success" | "warning" | "info" | "purple"> = {
+  SUBMITTED: "secondary", INGESTING: "info", EXTRACTED: "info", SCORED: "info",
+  RECOMMENDED: "purple", PENDING_REVIEW: "warning",
+  APPROVED: "success", STP_APPROVED: "success", REJECTED: "destructive", ESCALATED: "destructive",
+}
+
+export default async function ClaimDetailPage({ params }: PageProps) {
   const [{ claim, presignedUrl }, auditEntries] = await Promise.all([
     fetchClaimDetail(params.claimId),
     fetchAuditTrail(params.claimId),
-  ]);
+  ])
 
-  const formattedAmount = `₹${claim.claim_amount.toLocaleString('en-IN')}`;
-  const formattedApproved =
-    claim.approved_amount != null
-      ? `₹${claim.approved_amount.toLocaleString('en-IN')}`
-      : '—';
+  const fmt = (n: number) => `₹${n.toLocaleString("en-IN")}`
+
+  const FIELDS = [
+    { label: "Claim ID", value: claim.id, mono: true },
+    { label: "Claimant", value: claim.claimant_name },
+    { label: "Phone", value: claim.claimant_phone },
+    { label: "Email", value: claim.claimant_email ?? "—" },
+    { label: "Policy Number", value: claim.policy_number, mono: true },
+    { label: "Claim Type", value: claim.claim_type },
+    { label: "Claimed Amount", value: fmt(claim.claim_amount) },
+    { label: "Approved Amount", value: claim.approved_amount != null ? fmt(claim.approved_amount) : "—" },
+  ]
 
   return (
-    <main className="min-h-screen bg-gray-50">
-      <div className="mx-auto max-w-7xl px-4 py-6">
-        <nav className="mb-4 text-sm text-gray-500">
-          <a href="/review" className="hover:text-gray-700">
-            ← Review Queue
-          </a>
-        </nav>
-
-        <h1 className="mb-6 text-xl font-semibold text-gray-900">
-          Claim{' '}
-          <span className="font-mono text-base">
-            {claim.id.slice(0, 8)}…
-          </span>
-        </h1>
-
-        <div className="flex gap-6">
-          {/* Left panel — 60 % */}
-          <section className="w-3/5 space-y-6">
-            {/* Extracted fields */}
-            <div className="rounded-lg border bg-white p-5 shadow-sm">
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-600">
-                Claim Details
-              </h2>
-              <table className="w-full text-sm">
-                <tbody className="divide-y divide-gray-100">
-                  <FieldRow label="Claim ID" value={claim.id} mono />
-                  <FieldRow label="Claimant" value={claim.claimant_name} />
-                  <FieldRow label="Phone" value={claim.claimant_phone} />
-                  <FieldRow label="Policy Number" value={claim.policy_number} mono />
-                  <FieldRow label="Type" value={claim.claim_type} />
-                  <FieldRow label="Claimed Amount" value={formattedAmount} />
-                  <FieldRow label="Approved Amount" value={formattedApproved} />
-                  <FieldRow label="Status" value={claim.status} />
-                </tbody>
-              </table>
-            </div>
-
-            {/* Fraud score */}
-            <div className="rounded-lg border bg-white p-5 shadow-sm">
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-600">
-                Fraud Assessment
-              </h2>
-              {claim.fraud_score != null ? (
-                <FraudScoreBadge score={claim.fraud_score} />
-              ) : (
-                <span className="text-sm text-gray-400">Not yet scored</span>
-              )}
-            </div>
-
-            {/* Reasoning chain */}
-            <div className="rounded-lg border bg-white p-5 shadow-sm">
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-600">
-                Pipeline Reasoning
-              </h2>
-              {claim.reasoning_chain.length > 0 ? (
-                <ReasoningChain entries={claim.reasoning_chain} auditEntries={auditEntries} />
-              ) : (
-                <p className="text-sm text-gray-400">No reasoning chain available yet.</p>
-              )}
-            </div>
-          </section>
-
-          {/* Right panel — 40 % */}
-          <section className="w-2/5 space-y-6">
-            <div className="rounded-lg border bg-white shadow-sm overflow-hidden">
-              <h2 className="px-5 py-3 text-sm font-semibold uppercase tracking-wide text-gray-600 border-b">
-                Supporting Document
-              </h2>
-              <DocumentViewer presignedUrl={presignedUrl} />
-            </div>
-
-            <div className="rounded-lg border bg-white p-5 shadow-sm">
-              <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-gray-600">
-                Decision
-              </h2>
-              <ApprovalPanel claimId={claim.id} />
-            </div>
-          </section>
-        </div>
+    <div className="flex flex-col gap-4 p-6">
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Link href="/review" className="hover:text-foreground">Review Queue</Link>
+        <span>/</span>
+        <span className="font-mono text-xs">{claim.id.slice(0, 8)}…</span>
       </div>
-    </main>
-  );
-}
 
-interface FieldRowProps {
-  label: string;
-  value: string;
-  mono?: boolean;
-}
+      {/* Page title + status */}
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold tracking-tight">
+          Adjudicator Workbench
+        </h1>
+        <Badge variant={STATUS_VARIANT[claim.status] ?? "secondary"} className="text-sm px-3 py-1">
+          {claim.status.replace(/_/g, " ")}
+        </Badge>
+      </div>
 
-function FieldRow({ label, value, mono = false }: FieldRowProps) {
-  return (
-    <tr>
-      <td className="py-2 pr-4 font-medium text-gray-500 w-36">{label}</td>
-      <td className={`py-2 text-gray-900 ${mono ? 'font-mono text-xs' : ''}`}>
-        {value}
-      </td>
-    </tr>
-  );
+      <Separator />
+
+      {/* Two-column layout */}
+      <div className="flex gap-6">
+        {/* Left 60% */}
+        <section className="w-3/5 space-y-4">
+          <Tabs defaultValue="details">
+            <TabsList>
+              <TabsTrigger value="details">Claim Details</TabsTrigger>
+              <TabsTrigger value="audit">Audit Trail</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="details" className="space-y-4 mt-3">
+              {/* Fields */}
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
+                    Claimant & Policy Information
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <table className="w-full text-sm">
+                    <tbody className="divide-y divide-border">
+                      {FIELDS.map(({ label, value, mono }) => (
+                        <tr key={label}>
+                          <td className="py-2 pr-4 w-40 font-medium text-muted-foreground">{label}</td>
+                          <td className={`py-2 text-foreground ${mono ? "font-mono text-xs" : ""}`}>{value}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </CardContent>
+              </Card>
+
+              {/* Fraud Assessment */}
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
+                    Fraud Assessment
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {claim.fraud_score != null ? (
+                    <FraudScoreBadge score={claim.fraud_score} />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Not yet scored</p>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Pipeline reasoning */}
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
+                    Pipeline Reasoning
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {claim.reasoning_chain.length > 0 ? (
+                    <ReasoningChain entries={claim.reasoning_chain} auditEntries={auditEntries} />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No reasoning chain available yet.</p>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="audit" className="mt-3">
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
+                    Full Audit Trail ({auditEntries.length} entries)
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {auditEntries.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No audit entries yet.</p>
+                  ) : (
+                    <ol className="space-y-3">
+                      {auditEntries.map((entry) => (
+                        <li key={entry.id} className="rounded-lg border p-3 text-xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <Badge variant="secondary" className="text-[10px]">{entry.agent_name}</Badge>
+                            <time className="text-muted-foreground">
+                              {new Date(entry.created_at).toLocaleString("en-IN")}
+                            </time>
+                          </div>
+                          <p className="font-medium">{entry.action}</p>
+                          <p className="text-muted-foreground font-mono">{entry.actor_type} · {entry.actor_id || "system"}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
+        </section>
+
+        {/* Right 40% */}
+        <section className="w-2/5 space-y-4">
+          <Card className="overflow-hidden">
+            <CardHeader className="py-3 border-b">
+              <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
+                Supporting Document
+              </CardTitle>
+            </CardHeader>
+            <DocumentViewer presignedUrl={presignedUrl} />
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
+                Adjudicator Decision
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ApprovalPanel claimId={claim.id} claimAmount={claim.claim_amount} />
+            </CardContent>
+          </Card>
+        </section>
+      </div>
+    </div>
+  )
 }
