@@ -15,6 +15,7 @@ const STATUS_CLASSES: Record<Claim['status'], string> = {
   RECOMMENDED: 'bg-amber-50 text-amber-700 ring-amber-600/20',
   PENDING_REVIEW: 'bg-yellow-50 text-yellow-700 ring-yellow-600/20',
   APPROVED: 'bg-green-50 text-green-700 ring-green-600/20',
+  STP_APPROVED: 'bg-teal-50 text-teal-700 ring-teal-600/20',
   REJECTED: 'bg-red-50 text-red-700 ring-red-600/20',
   ESCALATED: 'bg-orange-50 text-orange-700 ring-orange-600/20',
 };

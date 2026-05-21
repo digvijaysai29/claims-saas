@@ -1,49 +1,54 @@
+import { ShieldAlert, ShieldCheck, ShieldX } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { cn } from "@/lib/utils"
+
 interface FraudScoreBadgeProps {
-  score: number;
-  /** Renders a smaller pill suitable for list cards */
-  compact?: boolean;
+  score: number
+  compact?: boolean
 }
 
-function getColorClasses(score: number): string {
-  if (score < 0.15) return 'bg-green-100 text-green-800 ring-green-600/20';
-  if (score <= 0.5) return 'bg-amber-100 text-amber-800 ring-amber-600/20';
-  return 'bg-red-100 text-red-800 ring-red-600/20';
+function getVariant(score: number) {
+  if (score < 0.15) return { variant: "success" as const, label: "Low Risk", Icon: ShieldCheck }
+  if (score <= 0.5) return { variant: "warning" as const, label: "Medium Risk", Icon: ShieldAlert }
+  return { variant: "destructive" as const, label: "High Risk", Icon: ShieldX }
 }
 
-function getRiskLabel(score: number): string {
-  if (score < 0.15) return 'Low Risk';
-  if (score <= 0.5) return 'Medium Risk';
-  return 'High Risk';
-}
-
-/**
- * Color-coded pill displaying the fraud probability score as a percentage.
- * Green < 15 %, amber 15–50 %, red > 50 %.
- */
 export function FraudScoreBadge({ score, compact = false }: FraudScoreBadgeProps) {
-  const colorClasses = getColorClasses(score);
-  const percentage = `${(score * 100).toFixed(1)}%`;
-  const label = getRiskLabel(score);
+  const { variant, label, Icon } = getVariant(score)
+  const pct = `${(score * 100).toFixed(1)}%`
 
   if (compact) {
     return (
-      <span
-        className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${colorClasses}`}
-        aria-label={`Fraud score: ${percentage} — ${label}`}
-      >
-        {percentage}
-      </span>
-    );
+      <Badge variant={variant} aria-label={`Fraud score: ${pct} — ${label}`}>
+        {pct}
+      </Badge>
+    )
   }
 
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ring-1 ring-inset ${colorClasses}`}
-      aria-label={`Fraud score: ${percentage} — ${label}`}
-    >
-      <span>{label}</span>
-      <span className="opacity-70">·</span>
-      <span>{percentage}</span>
-    </span>
-  );
+    <div className="flex items-center gap-3">
+      <Badge
+        variant={variant}
+        className={cn("text-sm px-3 py-1 gap-1.5")}
+        aria-label={`Fraud score: ${pct} — ${label}`}
+      >
+        <Icon className="h-3.5 w-3.5" />
+        {label}
+        <span className="opacity-70">·</span>
+        {pct}
+      </Badge>
+      {/* Visual bar */}
+      <div className="flex-1 max-w-[120px]">
+        <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+          <div
+            className={cn(
+              "h-full rounded-full transition-all",
+              score < 0.15 ? "bg-green-500" : score <= 0.5 ? "bg-amber-500" : "bg-red-500"
+            )}
+            style={{ width: `${Math.min(score * 100, 100)}%` }}
+          />
+        </div>
+      </div>
+    </div>
+  )
 }

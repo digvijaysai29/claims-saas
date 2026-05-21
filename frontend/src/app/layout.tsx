@@ -1,25 +1,21 @@
-import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
-import './globals.css';
+import type { Metadata } from "next"
+import { Inter } from "next/font/google"
+import "./globals.css"
+import { ClientLayout } from "@/components/client-layout"
 
-const inter = Inter({ subsets: ['latin'] });
+const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: 'Claims Review SaaS',
-  description: 'IRDAI-compliant insurance claims adjudication platform',
-};
+  title: "ClaimSure — IRDAI Compliant Claims Platform",
+  description: "Enterprise insurance claims adjudication platform, IRDAI-compliant",
+}
 
-/**
- * Root layout wrapping all pages with Tailwind globals and Inter font.
- */
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className={inter.className}>{children}</body>
+      <body className={inter.className}>
+        <ClientLayout>{children}</ClientLayout>
+      </body>
     </html>
-  );
+  )
 }
