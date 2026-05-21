@@ -1,0 +1,51 @@
+{
+    "mcpServers": {
+      "postgres": {
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-postgres"],
+        "env": {
+          "POSTGRES_CONNECTION_STRING": "${CLAIMS_DB_URL}"
+        }
+      },
+      "filesystem": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-filesystem",
+          "./app",
+          "./tests",
+          "./alembic",
+          "./scripts"
+        ]
+      },
+      "sarvam-vision": {
+        "command": "python",
+        "args": ["-m", "app.mcp.sarvam_vision_server"],
+        "env": {
+          "SARVAM_API_KEY": "${sk_vfz9f5om_Q3q9XtXCXds4Gk76q6zPpTGw}"
+        }
+      },
+      "audit-inspector": {
+        "command": "python",
+        "args": ["-m", "app.mcp.audit_inspector_server"],
+        "env": {
+          "CLAIMS_DB_URL": "${CLAIMS_DB_URL}"
+        }
+      },
+      "redis-inspector": {
+        "command": "python",
+        "args": ["-m", "app.mcp.redis_inspector_server"],
+        "env": {
+          "REDIS_URL": "${REDIS_URL}"
+        }
+      },
+      "s3-local": {
+        "command": "python",
+        "args": ["-m", "app.mcp.s3_server"],
+        "env": {
+          "AWS_REGION": "ap-south-1",
+          "S3_BUCKET_NAME": "${CLAIMS_DOCS_BUCKET}"
+        }
+      }
+    }
+  }
